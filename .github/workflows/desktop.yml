@@ -363,6 +363,19 @@ jobs:
           key: windows-libs-v2-${{ hashFiles('TBuild/fork/upstream-commit') }}-complete
           restore-keys: windows-libs-v2-${{ hashFiles('TBuild/fork/upstream-commit') }}-
 
+      - name: Seed Rust lockfile for yanked serde
+        shell: python
+        run: |
+          import os
+          from pathlib import Path
+          path = Path(os.environ['ROOT']) / 'worktree/Telegram/build/prepare/prepare.py'
+          source = path.read_text(encoding='utf-8')
+          old = '    cargo add --path ..\\\\wallet-engine\n'
+          if source.count(old) != 1:
+              raise SystemExit('Unexpected Windows wallet-engine preparation command')
+          with open(path, 'w', encoding='utf-8', newline='') as out:
+              out.write(source.replace(old, '    copy ..\\\\wallet-engine\\\\Cargo.lock Cargo.lock\n' + old))
+
       - name: Prepare libraries
         id: prepare
         if: steps.libs.outputs.cache-hit != 'true'
