@@ -321,6 +321,7 @@ jobs:
         with:
           arch: x64
           sdk: 10.0.26100.0
+          toolset: '14.44'
 
       - name: NuGet sources
         run: |
@@ -334,8 +335,8 @@ jobs:
           path: |
             TBuild/fork/Libraries
             TBuild/fork/ThirdParty
-          key: windows-libs-${{ hashFiles('TBuild/fork/upstream-commit') }}-complete
-          restore-keys: windows-libs-${{ hashFiles('TBuild/fork/upstream-commit') }}-
+          key: windows-libs-v2-${{ hashFiles('TBuild/fork/upstream-commit') }}-complete
+          restore-keys: windows-libs-v2-${{ hashFiles('TBuild/fork/upstream-commit') }}-
 
       - name: Prepare libraries
         id: prepare
@@ -361,7 +362,7 @@ jobs:
           path: |
             TBuild/fork/Libraries
             TBuild/fork/ThirdParty
-          key: windows-libs-${{ hashFiles('TBuild/fork/upstream-commit') }}-${{ steps.prepare.outcome == 'success' && 'complete' || format('partial-{0}-{1}', github.run_id, github.run_attempt) }}
+          key: windows-libs-v2-${{ hashFiles('TBuild/fork/upstream-commit') }}-${{ steps.prepare.outcome == 'success' && 'complete' || format('partial-{0}-{1}', github.run_id, github.run_attempt) }}
 
       - name: Build entinygram.exe
         env:
