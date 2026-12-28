@@ -190,3 +190,4 @@ entiny/ask_voice_chat_identity.patch
 entiny/proxy_list_menu.patch
 entiny/shared_media_range.patch
 entiny/translation_undo.patch
+entiny/max_download_speed.patch

@@ -245,3 +245,4 @@ open **settings → entinyGram** to find the fork’s controls. see the [readme]
 - show a profile row when voice messages or calls are blocked, writing needs Premium or Stars, or the read time is hidden, off by default
 - always ask which identity to join a voice chat as, off by default
 - proxy list menu: sort by ping or date added, check all proxies and copy all links, off by default
+- downloads always run at maximum speed with more parallel sessions and a larger request window

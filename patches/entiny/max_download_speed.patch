@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wwgtr <wwgtr@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 12:00:00 +0000
+Subject: raise download sessions and request windows to the maximum.
+
+---
+ Telegram/SourceFiles/storage/download_manager_mtproto.cpp | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/Telegram/SourceFiles/storage/download_manager_mtproto.cpp b/Telegram/SourceFiles/storage/download_manager_mtproto.cpp
+index 0000000..0000000 100644
+--- a/Telegram/SourceFiles/storage/download_manager_mtproto.cpp
++++ b/Telegram/SourceFiles/storage/download_manager_mtproto.cpp
+@@ -20,10 +20,10 @@ namespace Storage {
+ namespace {
+ 
+ constexpr auto kKillSessionTimeout = 15 * crl::time(1000);
+-constexpr auto kStartWaitedInSession = 4 * kDownloadPartSize;
+-constexpr auto kMaxWaitedInSession = 16 * kDownloadPartSize;
+-constexpr auto kStartSessionsCount = 1;
+-constexpr auto kMaxSessionsCount = 8;
++constexpr auto kStartWaitedInSession = 16 * kDownloadPartSize;
++constexpr auto kMaxWaitedInSession = 64 * kDownloadPartSize;
++constexpr auto kStartSessionsCount = 6;
++constexpr auto kMaxSessionsCount = 16;
+ constexpr auto kMaxTrackedSessionRemoves = 64;
+ constexpr auto kRetryAddSessionTimeout = 8 * crl::time(1000);
+ constexpr auto kRetryAddSessionSuccesses = 3;
