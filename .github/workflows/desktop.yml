@@ -402,7 +402,30 @@ jobs:
             TBuild/fork/ThirdParty
           key: windows-libs-v2-${{ hashFiles('TBuild/fork/upstream-commit') }}-${{ steps.prepare.outcome == 'success' && 'complete' || format('partial-{0}-{1}', github.run_id, github.run_attempt) }}
 
+      - name: Write link memory sampler
+        shell: pwsh
+        run: |
+          @'
+          param([string]$Log, [string]$Stop)
+          $pf = (Get-CimInstance Win32_PageFileUsage | ForEach-Object { $_.Name + ' ' + $_.AllocatedBaseSize + 'MB' }) -join '; '
+          $os0 = Get-CimInstance Win32_OperatingSystem
+          Add-Content $Log ('start pagefile=[' + $pf + '] totalPhysGB=' + [math]::Round($os0.TotalVisibleMemorySize / 1MB, 1) + ' totalVirtGB=' + [math]::Round($os0.TotalVirtualMemorySize / 1MB, 1))
+          $deadline = (Get-Date).AddHours(5)
+          while (-not (Test-Path $Stop) -and (Get-Date) -lt $deadline) {
+            $procs = Get-Process -Name link -ErrorAction SilentlyContinue
+            if ($procs) {
+              $os = Get-CimInstance Win32_OperatingSystem
+              foreach ($x in $procs) {
+                Add-Content $Log ('{0} pid={1} path={2} privGB={3:N1} peakVirtGB={4:N1} peakWsGB={5:N1} freePhysGB={6:N1} freeVirtGB={7:N1}' -f (Get-Date -Format HH:mm:ss), $x.Id, $x.Path, ($x.PrivateMemorySize64 / 1GB), ($x.PeakVirtualMemorySize64 / 1GB), ($x.PeakWorkingSet64 / 1GB), ($os.FreePhysicalMemory / 1MB), ($os.FreeVirtualMemory / 1MB))
+              }
+            }
+            Start-Sleep -Seconds 5
+          }
+          '@ | Set-Content -Path "$env:RUNNER_TEMP\linkmem.ps1"
+
       - name: Build entinygram.exe
+        id: build
+        continue-on-error: true
         env:
           TG_API_ID: ${{ secrets.TG_API_ID }}
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
@@ -411,13 +434,48 @@ jobs:
           call configure.bat x64 -T v145 -D TDESKTOP_API_ID=%TG_API_ID% -D TDESKTOP_API_HASH=%TG_API_HASH% -D CMAKE_CONFIGURATION_TYPES=Release -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON
           if errorlevel 1 exit /b 1
           set "PreferredToolArchitecture=x64"
+          start "" /b powershell -NoProfile -ExecutionPolicy Bypass -File "%RUNNER_TEMP%\linkmem.ps1" -Log "%RUNNER_TEMP%\linkmem-1.log" -Stop "%RUNNER_TEMP%\stop-1.flag" > nul 2>&1
           cmake --build ..\out --config Release --target Telegram -- /m /nologo /v:minimal /p:PreferredToolArchitecture=x64
-          if errorlevel 1 (
-            echo Build failed, retrying once to relink with a single process
-            cmake --build ..\out --config Release --target Telegram -- /m:1 /nologo /v:minimal /p:PreferredToolArchitecture=x64
-          )
+          set "RESULT=%errorlevel%"
+          echo stop> "%RUNNER_TEMP%\stop-1.flag"
+          ping -n 8 127.0.0.1 > nul
+          echo ===== link memory, attempt 1 =====
+          powershell -NoProfile -Command "if (Test-Path '%RUNNER_TEMP%\linkmem-1.log') { Get-Content '%RUNNER_TEMP%\linkmem-1.log' | Select-Object -First 1; Get-Content '%RUNNER_TEMP%\linkmem-1.log' | Select-Object -Last 8 }"
+          exit /b %RESULT%
+
+      - name: Enlarge pagefile for the link
+        if: steps.build.outcome == 'failure'
+        uses: al-cheb/configure-pagefile-action@9b6da52fb72a3c6147c1aad2df22d8d905681adc # v1.5
+        with:
+          minimum-size: 24GB
+          maximum-size: 24GB
+          disk-root: 'C:'
+
+      - name: Relink with fallbacks
+        id: relink
+        if: steps.build.outcome == 'failure'
+        continue-on-error: true
+        run: |
+          cd /d %ROOT%\worktree\Telegram
+          set "PreferredToolArchitecture=x64"
+          start "" /b powershell -NoProfile -ExecutionPolicy Bypass -File "%RUNNER_TEMP%\linkmem.ps1" -Log "%RUNNER_TEMP%\linkmem-2.log" -Stop "%RUNNER_TEMP%\stop-2.flag" > nul 2>&1
+          echo ===== relink A: bigger pagefile, one process =====
+          cmake --build ..\out --config Release --target Telegram -- /m:1 /nologo /v:minimal /p:PreferredToolArchitecture=x64
+          set "RESULT=%errorlevel%"
+          if "%RESULT%"=="0" goto finish
+          echo ===== relink B: no OPT:REF/ICF, no debug info =====
+          set "_LINK_=/OPT:NOREF /OPT:NOICF /DEBUG:NONE"
+          cmake --build ..\out --config Release --target Telegram -- /m:1 /nologo /v:minimal /p:PreferredToolArchitecture=x64
+          set "RESULT=%errorlevel%"
+          :finish
+          echo stop> "%RUNNER_TEMP%\stop-2.flag"
+          ping -n 8 127.0.0.1 > nul
+          echo ===== link memory, relink =====
+          powershell -NoProfile -Command "if (Test-Path '%RUNNER_TEMP%\linkmem-2.log') { Get-Content '%RUNNER_TEMP%\linkmem-2.log' | Select-Object -First 1; Get-Content '%RUNNER_TEMP%\linkmem-2.log' | Select-Object -Last 12 }"
+          exit /b %RESULT%
 
       - name: Upload windows-x64 build
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: entinygram-windows-x64
